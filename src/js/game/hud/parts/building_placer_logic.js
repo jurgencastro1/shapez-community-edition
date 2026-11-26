@@ -14,7 +14,7 @@ import { KEYMAPPINGS } from "../../key_action_mapper";
 import { defaultBuildingVariant, MetaBuilding } from "../../meta_building";
 import { enumHubGoalRewards } from "../../tutorial_goals";
 import { BaseHUDPart } from "../base_hud_part";
-
+import { SUPPORT_TOUCH } from "../../../core/config";
 /**
  * Contains all logic for the building placer - this doesn't include the rendering
  * of info boxes or drawing.
@@ -100,6 +100,7 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         this.currentDirectionLockSideIndeterminate = true;
 
         this.initializeBindings();
+        this.createTouchControls();
     }
 
     /**
@@ -183,7 +184,7 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         }
     }
 
-    /**
+        /**
      * Returns if the direction lock is currently active
      * @returns {boolean}
      */
@@ -192,15 +193,10 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         return (
             metaBuilding &&
             metaBuilding.getHasDirectionLockAvailable(this.currentVariant.get()) &&
-            this.root.keyMapper.getBinding(KEYMAPPINGS.placementModifiers.lockBeltDirection).pressed
+            (!!this.touchAnchor ||
+                this.root.keyMapper.getBinding(KEYMAPPINGS.placementModifiers.lockBeltDirection).pressed)
         );
     }
-
-    /**
-     * Returns the current direction lock corner, that is, the corner between
-     * mouse and original start point
-     * @returns {Vector|null}
-     */
     get currentDirectionLockCorner() {
         const mousePosition = this.root.app.mousePosition;
         if (!mousePosition) {
@@ -245,19 +241,16 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         }
     }
 
-    /**
+        /**
      * Aborts any dragging
      */
     abortDragging() {
         this.currentlyDragging = true;
         this.currentlyDeleting = false;
         this.initialPlacementVector = null;
-        this.lastDragTile = null;
+        // En táctil, el punto inicial fijado se conserva hasta colocar o cancelar
+        this.lastDragTile = this.touchAnchor ? this.touchAnchor.copy() : null;
     }
-
-    /**
-     * @see BaseHUDPart.update
-     */
     update() {
         // Abort placement if a dialog was shown in the meantime
         if (this.root.hud.hasBlockingOverlayOpen()) {
@@ -430,7 +423,7 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         }
     }
 
-    /**
+        /**
      * Tries to place the current building at the given tile
      * @param {Vector} tile
      */
@@ -476,7 +469,8 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
             if (
                 !metaBuilding.getStayInPlacementMode() &&
                 !this.root.keyMapper.getBinding(KEYMAPPINGS.placementModifiers.placeMultiple).pressed &&
-                !this.root.app.settings.getAllSettings().alwaysMultiplace
+                !this.root.app.settings.getAllSettings().alwaysMultiplace &&
+                !this.touchKeepPlacing
             ) {
                 // Stop placement
                 this.currentMetaBuilding.set(null);
@@ -486,10 +480,6 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
             return false;
         }
     }
-
-    /**
-     * Cycles through the variants
-     */
     cycleVariants() {
         const metaBuilding = this.currentMetaBuilding.get();
         if (!metaBuilding) {
@@ -631,11 +621,12 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         this.currentMetaBuilding.set(metaBuilding);
     }
 
-    /**
+        /**
      * Called when the selected buildings changed
      * @param {MetaBuilding} metaBuilding
      */
     onSelectedMetaBuildingChanged(metaBuilding) {
+        this.touchAnchor = null;
         this.abortDragging();
         this.root.hud.signals.selectedPlacementBuildingChanged.dispatch(metaBuilding);
         if (metaBuilding) {
@@ -671,8 +662,7 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         // Since it depends on both, rerender twice
         this.signals.variantChanged.dispatch();
     }
-
-    /**
+        /**
      * mouse down pre handler
      * @param {Vector} pos
      * @param {enumMouseButton} button
@@ -684,6 +674,18 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         }
 
         const metaBuilding = this.currentMetaBuilding.get();
+
+        // Táctil: el toque solo mueve la vista previa (la cámara ya actualizó la posición).
+        // En constructores de líneas (cintas...), el primer toque fija el punto inicial.
+        if (SUPPORT_TOUCH && button === enumMouseButton.left && metaBuilding) {
+            if (!this.touchAnchor && metaBuilding.getHasDirectionLockAvailable(this.currentVariant.get())) {
+                this.touchAnchor = this.root.camera.screenToWorld(pos).toTileSpace();
+                this.lastDragTile = this.touchAnchor.copy();
+                this.currentDirectionLockSideIndeterminate = true;
+                this.refreshTouchControls();
+            }
+            return STOP_PROPAGATION;
+        }
 
         // Placement
         if (button === enumMouseButton.left && metaBuilding) {
@@ -718,11 +720,6 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
             this.currentMetaBuilding.set(null);
         }
     }
-
-    /**
-     * mouse move pre handler
-     * @param {Vector} pos
-     */
     onMouseMove(pos) {
         if (this.root.camera.getIsMapOverlayActive()) {
             return;
@@ -820,7 +817,7 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
         }
     }
 
-    /**
+        /**
      * Mouse up handler
      */
     onMouseUp() {
@@ -828,11 +825,121 @@ export class HUDBuildingPlacerLogic extends BaseHUDPart {
             return;
         }
 
-        // Check for direction lock
-        if (this.lastDragTile && this.currentlyDragging && this.isDirectionLockActive) {
+        // Check for direction lock (en táctil se confirma con el botón ✓)
+        if (!SUPPORT_TOUCH && this.lastDragTile && this.currentlyDragging && this.isDirectionLockActive) {
             this.executeDirectionLockedPlacement();
         }
 
         this.abortDragging();
+    }
+        /**
+     * Crea la barra de botones táctiles (solo en dispositivos táctiles)
+     */
+    createTouchControls() {
+        this.touchAnchor = null;
+        this.touchKeepPlacing = false;
+        this.touchBar = null;
+        this.touchButtons = {};
+
+        const old = document.getElementById("touch_placer_bar");
+        if (old) {
+            old.remove();
+        }
+        if (!SUPPORT_TOUCH) {
+            return;
+        }
+
+        const bar = document.createElement("div");
+        bar.id = "touch_placer_bar";
+        bar.style.cssText =
+            "position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:9999;" +
+            "display:none;flex-wrap:wrap;justify-content:center;gap:8px;max-width:95vw;pointer-events:all;";
+
+        const make = (key, label, handler) => {
+            const btn = document.createElement("button");
+            btn.textContent = label;
+            btn.style.cssText =
+                "min-width:96px;min-height:52px;padding:8px 14px;font-size:17px;" +
+                "border:0;border-radius:10px;background:#3e3f47;color:#fff;opacity:0.94;";
+            btn.addEventListener("pointerup", e => {
+                e.stopPropagation();
+                handler();
+            });
+            btn.addEventListener("pointerdown", e => e.stopPropagation());
+            bar.appendChild(btn);
+            this.touchButtons[key] = btn;
+        };
+
+        make("place", "✓ Colocar", () => this.touchConfirmPlacement());
+        make("rotate", "⟳ Girar", () => this.tryRotate());
+        make("variant", "Variante", () => this.cycleVariants());
+        make("corner", "⇄ Esquina", () => this.switchDirectionLockSide());
+        make("undo", "↩ Punto", () => {
+            this.touchAnchor = null;
+            this.lastDragTile = null;
+            this.refreshTouchControls();
+        });
+        make("keep", "🔒 Seguir: no", () => {
+            this.touchKeepPlacing = !this.touchKeepPlacing;
+            this.refreshTouchControls();
+        });
+        make("cancel", "✗ Cancelar", () => this.abortPlacement());
+
+        document.body.appendChild(bar);
+        this.touchBar = bar;
+        this.signals.variantChanged.add(this.refreshTouchControls, this);
+    }
+
+    /**
+     * Muestra u oculta los botones según el edificio elegido
+     */
+    refreshTouchControls() {
+        if (!this.touchBar) {
+            return;
+        }
+        const metaBuilding = this.currentMetaBuilding.get();
+        this.touchBar.style.display = metaBuilding ? "flex" : "none";
+        if (!metaBuilding) {
+            return;
+        }
+
+        const hasVariants = metaBuilding.getAvailableVariants(this.root).length > 1;
+        const isPlanner = !!metaBuilding.getHasDirectionLockAvailable(this.currentVariant.get());
+
+        this.touchButtons.variant.style.display = hasVariants ? "" : "none";
+        this.touchButtons.corner.style.display = isPlanner ? "" : "none";
+        this.touchButtons.undo.style.display = isPlanner ? "" : "none";
+        this.touchButtons.keep.textContent = this.touchKeepPlacing ? "🔓 Seguir: sí" : "🔒 Seguir: no";
+    }
+
+    /**
+     * Botón ✓: coloca el edificio (o el tramo completo si hay un punto inicial fijado)
+     */
+    touchConfirmPlacement() {
+        const metaBuilding = this.currentMetaBuilding.get();
+        const mousePosition = this.root.app.mousePosition;
+        if (!metaBuilding || !mousePosition) {
+            return;
+        }
+
+        if (this.touchAnchor && metaBuilding.getHasDirectionLockAvailable(this.currentVariant.get())) {
+            this.executeDirectionLockedPlacement();
+            this.touchAnchor = null;
+            this.lastDragTile = null;
+        } else {
+            const tile = this.root.camera.screenToWorld(mousePosition).toTileSpace();
+            if (this.tryPlaceCurrentBuildingAt(tile)) {
+                this.root.soundProxy.playUi(metaBuilding.getPlacementSound());
+            }
+        }
+        this.refreshTouchControls();
+    }
+
+    cleanup() {
+        super.cleanup?.();
+        if (this.touchBar) {
+            this.touchBar.remove();
+            this.touchBar = null;
+        }
     }
 }

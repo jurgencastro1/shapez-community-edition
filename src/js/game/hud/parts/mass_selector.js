@@ -31,7 +31,7 @@ export class HUDMassSelector extends BaseHUDPart {
 
     const root = document.createElement("div");
     root.style.cssText =
-        "position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:50;" +
+        "position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:9999;" +
         "display:flex;flex-direction:column;gap:8px;pointer-events:all;";
 
     const makeButton = (label, handler) => {
@@ -65,7 +65,7 @@ export class HUDMassSelector extends BaseHUDPart {
         root.appendChild(b);
     });
 
-    parent.appendChild(root);
+    document.body.appendChild(root);
     this.touchRoot = root;
 }
 
