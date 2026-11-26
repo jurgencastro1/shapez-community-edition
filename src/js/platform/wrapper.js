@@ -75,8 +75,26 @@ export class PlatformWrapperImplElectron {
      * @param {boolean} flag
      */
     setFullscreen(flag) {
-        ipcRenderer.invoke("set-fullscreen", flag);
+    // Sin Electron (navegador / tablet): usamos la API del navegador
+    if (typeof ipcRenderer === "undefined") {
+        try {
+            let result;
+            if (flag) {
+                result = document.documentElement.requestFullscreen?.();
+            } else if (document.fullscreenElement) {
+                result = document.exitFullscreen?.();
+            }
+            // El navegador rechaza esto si no viene de un clic o toque
+            if (result && result.catch) {
+                result.catch(() => {});
+            }
+        } catch (e) {
+            // ignorar
+        }
+        return;
     }
+    ipcRenderer.invoke("set-fullscreen", flag);
+}
 
     getSupportsAppExit() {
         return true;

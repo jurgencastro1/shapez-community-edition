@@ -1,6 +1,7 @@
 import { Application } from "@/application";
 import { Compression, DefaultCompression } from "@/core/compression";
 import { FsError } from "./fs_error";
+import { browserFsJob } from "./browser_fs";
 
 export const STORAGE_SAVES = "saves";
 export const STORAGE_MOD_PREFIX = "mod/";
@@ -77,13 +78,18 @@ export class Storage {
     }
 
     private invokeFsJob(data: FsJob) {
-        return ipcRenderer
-            .invoke("fs-job", {
-                id: this.id,
-                ...data,
-            })
-            .catch(e => this.wrapError(e));
+    // Sin Electron (navegador / tablet): guardamos en IndexedDB
+    if (typeof ipcRenderer === "undefined") {
+        return browserFsJob(this.id, data).catch(e => this.wrapError(e));
     }
+
+    return ipcRenderer
+        .invoke("fs-job", {
+            id: this.id,
+            ...data,
+        })
+        .catch(e => this.wrapError(e));
+}
 
     private wrapError(err: unknown): Promise<never> {
         const message = err instanceof Error ? err.message : err.toString();

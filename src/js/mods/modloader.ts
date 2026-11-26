@@ -76,7 +76,9 @@ export class ModLoader {
 
     async initMods() {
         this.exposeExports();
-        const queue: ModQueueEntry[] = await ipcRenderer.invoke("get-mods");
+        // En navegador (sin Electron) no hay ipcRenderer: arrancamos sin mods por ahora
+const queue: ModQueueEntry[] =
+    typeof ipcRenderer === "undefined" ? [] : await ipcRenderer.invoke("get-mods");
 
         // Mods can be parsed and constructed in parallel
         const loadedMods = await Promise.all(

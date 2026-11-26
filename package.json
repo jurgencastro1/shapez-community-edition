@@ -20,6 +20,7 @@
         "package-darwin-arm64": "gulp --cwd gulp package.standalone.darwin-arm64",
         "package-all": "gulp --cwd gulp package.standalone.all"
     },
+    
     "dependencies": {
         "@msgpack/msgpack": "^3.1.2",
         "ajv": "^6.10.2",
@@ -27,6 +28,10 @@
         "howler": "^2.1.2",
         "semver": "^7.8.0"
     },
+    "resolutions": {
+    "gulp-audiosprite/through2": "2.0.5"
+    },
+    
     "devDependencies": {
         "@electron/packager": "^20.3.0",
         "@eslint/js": "^9.24.0",
@@ -68,6 +73,7 @@
         "postcss-critical-split": "^2.5.3",
         "prettier": "^3.3.2",
         "sass-embedded": "^1.97.2",
+        "through2": "2.0.5",
         "typescript": "^5.8.2",
         "typescript-eslint": "^8.29.1",
         "webpack-strip-block": "^0.2.0",
