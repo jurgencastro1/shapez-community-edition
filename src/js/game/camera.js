@@ -530,7 +530,7 @@ export class Camera extends BasicSerializableObject {
         return false;
     }
 
-    /**
+        /**
      * Touch start handler
      * @param {TouchEvent} event
      */
@@ -547,10 +547,10 @@ export class Camera extends BasicSerializableObject {
             const touch = event.touches[0];
             this.combinedSingleTouchStartHandler(touch.clientX, touch.clientY);
         } else if (event.touches.length === 2) {
-            // if (this.pinchPreHandler.dispatch() === STOP_PROPAGATION) {
-            //     // Something prevented pinching
-            //     return false;
-            // }
+            // Un segundo dedo significa pellizco: cortamos cualquier arrastre de colocación en curso
+            this.upPostHandler.dispatch(
+                new Vector(event.touches[0].clientX, event.touches[0].clientY)
+            );
 
             const touch1 = event.touches[0];
             const touch2 = event.touches[1];
@@ -563,11 +563,6 @@ export class Camera extends BasicSerializableObject {
         }
         return false;
     }
-
-    /**
-     * Touch move handler
-     * @param {TouchEvent} event
-     */
     onTouchMove(event) {
         if (event.cancelable) {
             event.preventDefault();
@@ -664,13 +659,16 @@ export class Camera extends BasicSerializableObject {
         return false;
     }
 
-    /**
+        /**
      * Internal touch start handler
      * @param {number} x
      * @param {number} y
      */
     combinedSingleTouchStartHandler(x, y) {
         const pos = new Vector(x, y);
+        // El dedo cuenta como puntero para los colocadores de edificios
+        this.root.app.mousePosition = pos.copy();
+
         if (this.downPreHandler.dispatch(pos, enumMouseButton.left) === STOP_PROPAGATION) {
             // Somebody else captured it
             return;
@@ -683,14 +681,16 @@ export class Camera extends BasicSerializableObject {
         this.numTicksStandingStill = 0;
         this.didMoveSinceTouchStart = false;
     }
-
-    /**
+        /**
      * Internal touch move handler
      * @param {number} x
      * @param {number} y
      */
     combinedSingleTouchMoveHandler(x, y) {
         const pos = new Vector(x, y);
+        // El dedo cuenta como puntero para los colocadores de edificios
+        this.root.app.mousePosition = pos.copy();
+
         if (this.movePreHandler.dispatch(pos) === STOP_PROPAGATION) {
             // Somebody else captured it
             return;
@@ -721,10 +721,6 @@ export class Camera extends BasicSerializableObject {
             this.desiredCenter = null;
         }
     }
-
-    /**
-     * Internal touch stop handler
-     */
     combinedSingleTouchStopHandler(x, y) {
         if (this.currentlyMoving || this.currentlyPinching) {
             this.currentlyMoving = false;
@@ -872,6 +868,15 @@ export class Camera extends BasicSerializableObject {
      * @param {number} dt
      */
     internalUpdateMousePanning(now, dt) {
+                if (SUPPORT_TOUCH) {
+            // En táctil la última posición del dedo quedaría como "puntero" y movería el mapa sola
+            return;
+        }
+        if (SUPPORT_TOUCH) {
+    // En táctil la última posición del dedo quedaría guardada como "puntero",
+    // y cerca del borde movería el mapa sola
+    return;
+}
         if (!this.root.app.focused) {
             return;
         }

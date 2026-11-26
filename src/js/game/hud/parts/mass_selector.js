@@ -1,4 +1,4 @@
-import { globalConfig } from "../../../core/config";
+import { globalConfig, SUPPORT_TOUCH } from "../../../core/config";
 import { DrawParameters } from "../../../core/draw_parameters";
 import { Logger } from "../../../core/logging";
 import { STOP_PROPAGATION } from "../../../core/signal";
@@ -19,9 +19,85 @@ import { BaseHUDPart } from "../base_hud_part";
 const logger = new Logger("hud/mass_selector");
 
 export class HUDMassSelector extends BaseHUDPart {
-    createElements(parent) {}
+    createElements(parent) {
+    this.touchRoot = null;
+    this.toggleButton = null;
+    this.actionButtons = [];
+
+    // Solo en dispositivos táctiles
+    if (!SUPPORT_TOUCH) {
+        return;
+    }
+
+    const root = document.createElement("div");
+    root.style.cssText =
+        "position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:50;" +
+        "display:flex;flex-direction:column;gap:8px;pointer-events:all;";
+
+    const makeButton = (label, handler) => {
+        const btn = document.createElement("button");
+        btn.textContent = label;
+        btn.style.cssText =
+            "min-width:120px;min-height:48px;padding:8px 14px;font-size:16px;" +
+            "border:0;border-radius:8px;background:#3e3f47;color:#fff;opacity:0.92;";
+        // pointerup funciona aunque el juego bloquee los eventos "click"
+        btn.addEventListener("pointerup", e => {
+            e.stopPropagation();
+            handler();
+        });
+        btn.addEventListener("pointerdown", e => e.stopPropagation());
+        return btn;
+    };
+
+    this.toggleButton = makeButton("Seleccionar", () =>
+        this.setTouchSelectMode(!this.touchSelectMode)
+    );
+    this.actionButtons = [
+        makeButton("Borrar", () => this.confirmDelete()),
+        makeButton("Copiar", () => this.startCopy()),
+        makeButton("Cortar", () => this.confirmCut()),
+        makeButton("Deseleccionar", () => this.clearSelection()),
+    ];
+
+    root.appendChild(this.toggleButton);
+    this.actionButtons.forEach(b => {
+        b.style.display = "none";
+        root.appendChild(b);
+    });
+
+    parent.appendChild(root);
+    this.touchRoot = root;
+}
+
+/**
+ * Activa o desactiva el modo selección táctil
+ * @param {boolean} flag
+ */
+setTouchSelectMode(flag) {
+    this.touchSelectMode = flag;
+    if (!flag) {
+        this.clearSelection();
+        this.currentSelectionStartWorld = null;
+        this.currentSelectionEnd = null;
+    }
+    if (this.toggleButton) {
+        this.toggleButton.textContent = flag ? "Listo" : "Seleccionar";
+    }
+    for (const b of this.actionButtons || []) {
+        b.style.display = flag ? "" : "none";
+    }
+}
+
+cleanup() {
+    super.cleanup?.();
+    if (this.touchRoot) {
+        this.touchRoot.remove();
+        this.touchRoot = null;
+    }
+}
 
     initialize() {
+        this.touchSelectMode = false;
         this.currentSelectionStartWorld = null;
         this.currentSelectionEnd = null;
         this.selectedUids = new Set();
@@ -207,23 +283,30 @@ export class HUDMassSelector extends BaseHUDPart {
      * @param {enumMouseButton} mouseButton
      */
     onMouseDown(pos, mouseButton) {
-        if (!this.root.keyMapper.getBinding(KEYMAPPINGS.massSelect.massSelectStart).pressed) {
-            return;
-        }
-
-        if (mouseButton !== enumMouseButton.left) {
-            return;
-        }
-
-        if (!this.root.keyMapper.getBinding(KEYMAPPINGS.massSelect.massSelectSelectMultiple).pressed) {
-            // Start new selection
-            this.selectedUids = new Set();
-        }
-
-        this.currentSelectionStartWorld = this.root.camera.screenToWorld(pos.copy());
-        this.currentSelectionEnd = pos.copy();
-        return STOP_PROPAGATION;
+    // En modo táctil no hace falta Ctrl, y la selección se acumula
+    const startPressed =
+        this.touchSelectMode ||
+        this.root.keyMapper.getBinding(KEYMAPPINGS.massSelect.massSelectStart).pressed;
+    if (!startPressed) {
+        return;
     }
+
+    if (mouseButton !== enumMouseButton.left) {
+        return;
+    }
+
+    const additive =
+        this.touchSelectMode ||
+        this.root.keyMapper.getBinding(KEYMAPPINGS.massSelect.massSelectSelectMultiple).pressed;
+    if (!additive) {
+        // Start new selection
+        this.selectedUids = new Set();
+    }
+
+    this.currentSelectionStartWorld = this.root.camera.screenToWorld(pos.copy());
+    this.currentSelectionEnd = pos.copy();
+    return STOP_PROPAGATION;
+}
 
     /**
      * mouse move pre handler
