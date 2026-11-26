@@ -82,7 +82,14 @@ export const globalConfig = {
     debug,
 };
 
-export const IS_MOBILE = navigator.userAgentData.mobile;
+const uaMobile: boolean =
+    (navigator as any).userAgentData?.mobile ?? /Mobi/i.test(navigator.userAgent);
+
+// Las tablets no se declaran "móvil" en el user agent, pero su puntero principal es táctil
+const coarsePointer: boolean =
+    typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+export const IS_MOBILE = uaMobile || coarsePointer;
 export const SUPPORT_TOUCH = IS_MOBILE;
 
 // Automatic calculations
